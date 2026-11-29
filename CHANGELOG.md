@@ -23,6 +23,8 @@
 
 ### Fixed
 
+- Ruby 3.4.13, from 3.4.9 (`.ruby-version`, the image's `RUBY_VERSION`): Ruby 3.4.9 has a critical remote code execution vulnerability, CVE-2026-132825, which brakeman 8.1.1 reports. A site's own image is built on the CMS's, so it takes the new Ruby with its next upgrade.
+- Gems: puma 8.1.3, view_component 4.25, mcp 1.12, opentelemetry-instrumentation-all 0.102, anthropic 2.14, bootsnap 1.26.2, thruster 0.1.28; in development and test brakeman 8.1.1, cuprite 0.21 (with ferrum 0.21) and lookbook 2.3.17.
 - A file the site serves whose name carries no digest is kept by browsers and caches for an hour, not a year: `/icon.svg`, `/icon.png`, `/icons/*`, `/robots.txt`, the sitemap, `/diagram-renderer.js` and the error pages, and the site's icons (`/favicon.ico`, `/apple-touch-icon.png`, the CMS's and a theme's, which were kept a day) now say `Cache-Control: max-age=3600, public, stale-while-revalidate=86400`; a digested asset (`/assets/<name>-<digest>.<ext>`) keeps its year and is marked `immutable`. Production used to say a year for every file in `public/`, so when 0.10.0 replaced CS Studio's icon a CDN and the browsers kept Rails' red circle. A site behind a CDN purges `/icon.svg`, `/icon.png` and `/icons/*` there once (`docs/reference/hosting.md`, "Files served as they are").
 
 ## 0.10.1 (2026-11-17)

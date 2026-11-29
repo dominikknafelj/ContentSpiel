@@ -136,18 +136,18 @@ gem "sitemap_generator", "~> 7.1"
 # it nothing is exported or printed (OTEL_CONSOLE=1 prints to the terminal).
 gem "opentelemetry-sdk", "~> 1.13"
 
-gem "opentelemetry-instrumentation-all", "~> 0.101"
+gem "opentelemetry-instrumentation-all", "~> 0.102"
 
 gem "opentelemetry-exporter-otlp", "~> 0.37"
 
 
 # The official Ruby SDK for MCP servers (design spec section 10) --
 # [https://github.com/modelcontextprotocol/ruby-sdk].
-gem "mcp", "~> 1.10"
+gem "mcp", "~> 1.11"
 
 gem "rack-attack", "~> 6.8"
 
-gem "view_component", "~> 4.24"
+gem "view_component", "~> 4.25"
 
 # Colours the Code block's source on the server. A visitor's request runs
 # it, so it is a dependency of its own and not only Lookbook's, a
