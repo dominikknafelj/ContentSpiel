@@ -80,7 +80,12 @@ class TelemetryExporterTest < ActiveSupport::TestCase
   # database). Nothing is written to it, and the test database is not
   # touched. A boot that does not finish is killed and fails the test.
   test "a development boot with neither variable configures no SDK and prints no span, and OTEL_CONSOLE=1 prints it" do
-    script = 'tracer = OpenTelemetry.tracer_provider.tracer("probe"); ' \
+    # A job the boot enqueues (the search's index check) runs on the async
+    # adapter's own thread, and its span, printed while the probe's is, would
+    # interleave with it line by line; the script waits for the adapter's
+    # jobs before it makes its spans.
+    script = "ActiveJob::Base.queue_adapter.shutdown(wait: true) if ActiveJob::Base.queue_adapter.respond_to?(:shutdown); " \
+      'tracer = OpenTelemetry.tracer_provider.tracer("probe"); ' \
       'tracer.in_span("probe-span", kind: :server) { }; tracer.in_span("probe-poll") { }; ' \
       'puts "provider: #{OpenTelemetry.tracer_provider.class.name}"'
 
