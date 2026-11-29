@@ -147,7 +147,7 @@ gem "mcp", "~> 1.10"
 
 gem "rack-attack", "~> 6.8"
 
-gem "view_component", "~> 4.24"
+gem "view_component", "~> 4.25"
 
 # Colours the Code block's source on the server. A visitor's request runs
 # it, so it is a dependency of its own and not only Lookbook's, a
