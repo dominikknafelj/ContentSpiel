@@ -9,9 +9,11 @@ require "application_system_test_case"
 #
 # The requests are watched and held through Cuprite's network domain:
 # `count_requests_to` reads the traffic, `delay_answers_for` and
-# `answer_suggestions_with` pause the suggestion requests (`Fetch` interception)
-# and continue or answer them, and `with_script_blocked` aborts one module's request.
+# `answer_suggestions_with` pause the suggestion requests (`PausedRequests`,
+# Chrome's `Fetch` interception) and continue or answer them, and
+# `with_script_blocked` aborts one module's request.
 class SearchSuggestionsSystemTest < ApplicationSystemTestCase
+  include PausedRequests
   FORM = ".content-block--search form[role=search]".freeze
   SUGGESTIONS = %r{/search/suggestions\z}
 
@@ -317,7 +319,7 @@ class SearchSuggestionsSystemTest < ApplicationSystemTestCase
   # and `status`, as the endpoint would answer it.
   def answer_suggestions_with(body, status:)
     intercept_suggestions do |request|
-      request.respond(responseCode: status, body: body.to_json, responseHeaders: { "Content-Type" => "application/json" })
+      request.respond(status:, body: body.to_json, headers: { "Content-Type" => "application/json" })
     end
     yield
   ensure
@@ -325,15 +327,10 @@ class SearchSuggestionsSystemTest < ApplicationSystemTestCase
   end
 
   def intercept_suggestions(&handle)
-    network.intercept(pattern: "*/search/suggestions")
-    @interception = page.driver.browser.page.on(:request) { |request, _index, _total| request.match?(SUGGESTIONS) ? handle.call(request) : request.continue }
+    pause_requests("*/search/suggestions") { |request| request.match?(SUGGESTIONS) ? handle.call(request) : request.continue }
   end
 
-  def stop_intercepting
-    page.driver.browser.page.off(:request, @interception) if @interception
-    page.driver.browser.page.command("Fetch.disable")
-    @interception = nil
-  end
+  def stop_intercepting = stop_pausing_requests
 
   # Within the block, a request for the module whose URL holds `name` is
   # aborted, as a browser that cannot fetch it would; the cache is off, so

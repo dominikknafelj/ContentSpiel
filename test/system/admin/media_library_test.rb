@@ -288,7 +288,10 @@ class Admin::MediaLibrarySystemTest < ApplicationSystemTestCase
     assert_selector "#media-count-all", text: "1"
     hold_uploads
 
-    fill_in "Alt", with: "Typing while uploading"
+    # Typed without leaving the field, so the alt is still being typed when
+    # the upload lands: `fill_in` leaves the field by itself (cuprite's set
+    # blurs and refocuses), and that `focusout` would save the alt at once.
+    find_field("Alt").send_keys("Typing while uploading")
     page.execute_script("document.getElementById('media-panel').dataset.same = 'yes'")
     dispatch_file_drop("tiny.png")
     assert_selector "[data-upload-tile]", text: "Uploading…"
