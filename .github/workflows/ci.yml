@@ -1,7 +1,7 @@
 name: CI
 
-# CI runs for every pull request: lint, the scans, the unit tests (as two shards)
-# and the browser suite (as six shards). A merge to main is the code a pull request
+# CI runs for every pull request: lint, the scans, the unit tests (as four shards)
+# and the browser suite (as ten shards). A merge to main is the code a pull request
 # already tested, so it is not run again; main is run by hand when that is
 # wanted. `workflow_dispatch` runs everything on any branch, main included
 # ("Run workflow", or `gh workflow run CI --ref main`).
@@ -95,8 +95,14 @@ jobs:
       - name: Lint code for consistent style
         run: bin/rubocop -f github
 
-  # The unit suite, as two jobs side by side: a runner has two cores, and the
-  # whole suite on them took nine minutes, about as long as a browser shard.
+  # The unit suite, as four jobs side by side. A runner of a public repository
+  # has four cores, which a shard's four test workers use, and costs nothing;
+  # what limits the shards is the account's 20 jobs at once. Four unit and ten
+  # browser shards with the six other jobs of a run are those 20, and the two
+  # suites then end together, about four minutes of tests each after about a
+  # minute and a half of setup (16 minutes of unit tests on four workers,
+  # 38 of browser tests, measured 2026-11-30). More shards would mostly add
+  # setup, and two runs at once would wait for each other's jobs.
   # `bin/test-shard unit` deals the files by their measured seconds
   # (test/unit_test_seconds.yml), the way the browser suite is dealt below, and
   # test/lib/test_shards_test.rb keeps every file in exactly one shard. The
@@ -108,7 +114,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2, 3]
 
     services:
       postgres:
@@ -164,15 +170,15 @@ jobs:
           # REDIS_URL: redis://localhost:6379/0
         run: |
           bin/rails db:test:prepare tailwindcss:build
-          bin/rails test -v $(bin/test-shard unit ${{ matrix.shard }} 2)
+          bin/rails test -v $(bin/test-shard unit ${{ matrix.shard }} 4)
 
       # The stylesheet built with THEME_PATH set, and production started
       # under that theme (bin/theme-build-check). After the tests, because
       # it writes app/assets/builds, which every public test reads. A step of
       # ONE shard, the first, and not a job of its own: a job pays its setup
       # time and would set up Ruby again, while here it is three boots of the
-      # application, about ten seconds, and shard 0 is the lighter shard.
-      # Never in both shards: a second run would only repeat the first.
+      # application, about ten seconds, beside four minutes of tests.
+      # Never in another shard: a second run would only repeat the first.
       - name: Build the stylesheet under a theme and start production under it
         if: matrix.shard == 0
         env:
@@ -193,8 +199,8 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
 
-  # One check that speaks for the two unit shards, under the name the main
-  # branch's ruleset requires (`test`): green only when both shards passed.
+  # One check that speaks for the four unit shards, under the name the main
+  # branch's ruleset requires (`test`): green only when every shard passed.
   # A matrix job's checks are named `test-shard (0)` and so on, which that
   # ruleset does not list.
   test:
@@ -240,8 +246,8 @@ jobs:
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # The browser suite, as six jobs side by side: a runner has two cores, and
-  # the whole suite on two processes took 28 minutes. `bin/test-shard system`
+  # The browser suite, as ten jobs side by side (why ten: the unit suite's
+  # comment above), each on a runner's four workers. `bin/test-shard system`
   # deals the files so each job takes about the same time, by the seconds in
   # test/system_test_seconds.yml (test/lib/test_shards_test.rb keeps every file
   # in exactly one).
@@ -253,7 +259,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
     services:
       postgres:
@@ -297,7 +303,7 @@ jobs:
           BROWSER_PATH: /usr/bin/google-chrome
         run: |
           bin/rails db:test:prepare tailwindcss:build
-          bin/rails test -v $(bin/test-shard system ${{ matrix.shard }} 6)
+          bin/rails test -v $(bin/test-shard system ${{ matrix.shard }} 10)
 
       - name: Keep screenshots from failed system tests
         uses: actions/upload-artifact@v7
@@ -307,7 +313,7 @@ jobs:
           path: ${{ github.workspace }}/tmp/screenshots
           if-no-files-found: ignore
 
-  # One check that speaks for the six: green when every shard passed, when
+  # One check that speaks for the ten: green when every shard passed, when
   # the suite was skipped because only documents changed.
   system-test:
     needs: [changes, system-test-shard]

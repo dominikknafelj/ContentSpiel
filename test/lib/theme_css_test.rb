@@ -660,6 +660,16 @@ class ThemeCssTest < ActiveSupport::TestCase
   # The stand-in for the executable fails while the theme's stylesheet holds
   # the word "broken", and as the watcher (`-w`) notes that it was started
   # and ends well at once.
+  # The theme's stylesheet mended in one step, as an editor's save by rename
+  # is. A write in place first empties the file, and a watch's poll that saw
+  # it empty would build it (nothing "broken" in it), stamp that state and
+  # end. The new copy is written in `root`, outside the theme, so no poll
+  # counts it before the rename.
+  def mend(stylesheet, root)
+    File.write(File.join(root, "theme.css"), ".mended { color: red; }\n")
+    File.rename(File.join(root, "theme.css"), stylesheet)
+  end
+
   test "the watch goes on when the stylesheet does not build: it says so, and builds, stamps and watches once the file is mended" do
     Dir.mktmpdir("root") do |root|
       with_theme_copy do |dir|
@@ -687,7 +697,7 @@ class ThemeCssTest < ActiveSupport::TestCase
           assert_nil ThemeFolder.stamp(root), "a build that failed vouches for nothing"
           assert_empty calls.call
 
-          stylesheet.write(".mended { color: red; }\n")
+          mend(stylesheet, root)
           await { !watch.alive? }
 
           assert_includes calls.call, "built"
@@ -738,7 +748,7 @@ class ThemeCssTest < ActiveSupport::TestCase
           assert_operator runs.call, :<=, 2, "the executable is not started for a folder that is not there"
 
           File.rename(away, dir.to_s)
-          stylesheet.write(".mended { color: red; }\n")
+          mend(stylesheet, root)
           await { !watch.alive? }
 
           assert_equal folder.fingerprint, ThemeFolder.stamp(root)
