@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- `BACKUPS: off` and `LEAKED_PASSWORD_CHECK: off` written in `config/deploy.yml` as the site template's README and comment said, unquoted, did nothing: YAML reads a bare `off` as false, and Kamal hands the container the text `false`, which neither switch took as off. Both now take `false` as off too (`ContentSpiel::Backup.off?`, `SignIn::Password::Leaked.on?`), and the template writes `"off"`, quoted. Any other value keeps the safe behaviour, as before.
+
 ## 0.11.0 (2026-11-30)
 
 ### Environment

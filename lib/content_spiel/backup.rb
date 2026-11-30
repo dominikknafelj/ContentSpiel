@@ -123,10 +123,14 @@ module ContentSpiel
 
     # Whether the web container is told the site keeps no backups on purpose
     # (BACKUPS=off, any case): System status shows the row as off and the
-    # alert stays quiet. Any other value, or none, expects backups, so a
+    # alert stays quiet. `false` is off too: an unquoted `off` in Kamal's
+    # `config/deploy.yml` is YAML's false, which Kamal hands the container as
+    # the text `false`. Any other value, or none, expects backups, so a
     # misspelt switch keeps the warning. The one reader of the variable.
+    OFF_VALUES = %w[off false].freeze
+
     def self.off?(env = ENV)
-      env["BACKUPS"].to_s.strip.casecmp?("off")
+      OFF_VALUES.include?(env["BACKUPS"].to_s.strip.downcase)
     end
 
     def self.human_size(bytes)
