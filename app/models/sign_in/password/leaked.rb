@@ -27,8 +27,10 @@ module SignIn
     # ON IN PRODUCTION. LEAKED_PASSWORD_CHECK=off turns it off and `on` turns
     # it on, in any environment; unset or blank, it is on in production and
     # off elsewhere, so development's seeded password and the tests never ask
-    # the network. Any other value is on: a misspelt switch must not turn a
-    # security check off.
+    # the network. `false` is off too: an unquoted `off` in Kamal's
+    # `config/deploy.yml` is YAML's false, which Kamal hands the container as
+    # the text `false`. Any other value is on: a misspelt switch must not
+    # turn a security check off.
     module Leaked
       RANGE_URL = "https://api.pwnedpasswords.com/range/".freeze
       SERVER = "api.pwnedpasswords.com".freeze
@@ -80,7 +82,7 @@ module SignIn
       # caller asks this before paying for anything it does only to look up.
       def self.on?(env = ENV)
         case env["LEAKED_PASSWORD_CHECK"].to_s.strip
-        when "off" then false
+        when "off", "false" then false
         when "" then Rails.env.production?
         else true
         end

@@ -858,9 +858,11 @@ class Setup::SystemCheckTest < ActiveSupport::TestCase
     end
   end
 
-  test "Backups: BACKUPS is off for off in any case, stripped, and a misspelt value keeps the warning" do
-    [ "off", "OFF", " Off\n" ].each { |value| assert ContentSpiel::Backup.off?({ "BACKUPS" => value }), value.inspect }
-    [ nil, "", "of", "no", "false", "0", "disabled", "off please" ].each do |value|
+  # `false` is what Kamal hands the container for an unquoted `off` in
+  # config/deploy.yml (YAML reads it as false).
+  test "Backups: BACKUPS is off for off or false in any case, stripped, and a misspelt value keeps the warning" do
+    [ "off", "OFF", " Off\n", "false", "False" ].each { |value| assert ContentSpiel::Backup.off?({ "BACKUPS" => value }), value.inspect }
+    [ nil, "", "of", "no", "0", "true", "disabled", "off please" ].each do |value|
       assert_not ContentSpiel::Backup.off?({ "BACKUPS" => value }), value.inspect
     end
 

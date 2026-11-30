@@ -145,8 +145,8 @@ env:
 
     # A new password is refused when Have I Been Pwned lists it as leaked
     # (five characters of its hash leave the server). On in production;
-    # `off` turns it off.
-    # LEAKED_PASSWORD_CHECK: off
+    # "off" turns it off (quoted: YAML reads a bare off as false).
+    # LEAKED_PASSWORD_CHECK: "off"
 
     # Never set RAILS_LOG_LEVEL to debug here: at debug Rails logs every mail
     # in full, a password reset link included.

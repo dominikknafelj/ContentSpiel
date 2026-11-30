@@ -56,15 +56,19 @@ class SignIn::Password::LeakedTest < ActiveSupport::TestCase
     assert_raises(ArgumentError) { @range.call(digest(LEAKED)[0, 6]) }
   end
 
-  test "off, exactly, turns the check off and sends nothing; any other value leaves it on, and unset it follows the environment" do
+  # `false` is what Kamal hands the container for an unquoted `off` in
+  # config/deploy.yml (YAML reads it as false).
+  test "off or false, exactly, turns the check off and sends nothing; any other value leaves it on, and unset it follows the environment" do
     with_leaked_password_check(leaked: [ LEAKED ]) do
-      assert_equal :off, SignIn::Password::Leaked.check(LEAKED, env: { "LEAKED_PASSWORD_CHECK" => "off" })
+      [ "off", "false" ].each do |value|
+        assert_equal :off, SignIn::Password::Leaked.check(LEAKED, env: { "LEAKED_PASSWORD_CHECK" => value }), value
+      end
       assert_empty leaked_password_requests
 
-      [ "on", "OFF", "0", "of", "yes" ].each do |value|
+      [ "on", "OFF", "False", "0", "of", "yes", "true" ].each do |value|
         assert_equal :leaked, SignIn::Password::Leaked.check(LEAKED, env: { "LEAKED_PASSWORD_CHECK" => value }), value
       end
-      assert_equal 5, leaked_password_requests.size
+      assert_equal 7, leaked_password_requests.size
 
       [ {}, { "LEAKED_PASSWORD_CHECK" => "" }, { "LEAKED_PASSWORD_CHECK" => " " } ].each do |unset|
         assert_equal :off, SignIn::Password::Leaked.check(LEAKED, env: unset), "unset is off outside production: #{unset}"

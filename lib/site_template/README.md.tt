@@ -142,7 +142,7 @@ If a deploy fails, read the site's log with `kamal app logs`.
 
 Once a day (or more often, `BACKUP_EVERY` below), the backup accessory copies the database and the uploaded files, encrypted with a password only you hold, to a bucket at a storage provider of your choice, and keeps every copy of the last day, then 7 daily, 4 weekly and 6 monthly ones. Choose a provider other than your server's, so one account's trouble cannot take both.
 
-A site that keeps no backups on purpose (all its content comes from git) skips this step and sets `BACKUPS: off` under the web's `env: clear:` in `config/deploy.yml`: System status then shows its Backups row as off instead of warning, and no backup alert is sent.
+A site that keeps no backups on purpose (all its content comes from git) skips this step and sets `BACKUPS: "off"` under the web's `env: clear:` in `config/deploy.yml` (quoted: YAML reads a bare `off` as false): System status then shows its Backups row as off instead of warning, and no backup alert is sent.
 
 First make the bucket and a key that may read and write it. Each provider gives you an endpoint (the address `BACKUP_REPOSITORY` starts with), the key's two halves (an access key ID and a secret access key) and, where it asks for one, a region:
 
