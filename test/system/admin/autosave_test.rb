@@ -207,7 +207,11 @@ class Admin::AutosaveSystemTest < ApplicationSystemTestCase
     # Still allowed to read the page, no longer to change it.
     AccessControl::Membership.where(user: users(:two)).update_all(group_id: access_control_groups(:read_only).id)
 
-    fill_in "Subtitle", with: "Not mine to change any more"
+    # Typed key by key and left once, as a person does: `fill_in` leaves the
+    # field by itself (cuprite's set blurs and refocuses), and every
+    # `focusout` of a form a refusal left unsaved sends it again, so a
+    # `fill_in` and a blur would be two saves the person asked for.
+    find_field("Subtitle").send_keys("Not mine to change any more")
     page.execute_script("document.activeElement.blur()")
 
     assert_selector "#page-save-status", text: "Not saved — you don't have permission to change this", wait: 5

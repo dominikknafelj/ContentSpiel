@@ -9,6 +9,7 @@ require "support/note_files_helper"
 # a second message holds one picture more.
 class Admin::ImageViewerSystemTest < ApplicationSystemTestCase
   include NoteFilesHelper
+  include PausedRequests
 
   VIEWER = "dialog#image-viewer".freeze
   TARGET = "data-admin--ui--image-viewer-target".freeze
@@ -61,17 +62,14 @@ class Admin::ImageViewerSystemTest < ApplicationSystemTestCase
   def reduce_motion(on) = page.driver.browser.page.command("Emulation.setEmulatedMedia", features: [ { name: "prefers-reduced-motion", value: on ? "reduce" : "" } ])
 
   # Keeps the picture's request in flight: the browser's own request for
-  # `pattern` is paused (Chrome's Fetch domain) until the block releases it
-  # by `continue`, or the interception ends with the block.
+  # `pattern` is paused until the block releases it by `continue`, or the
+  # interception ends with the block (`PausedRequests`).
   def holding(pattern)
-    browser = page.driver.browser.page
     held = []
-    listener = browser.on(:request) { |request| held << request }
-    browser.network.intercept(pattern: pattern)
+    pause_requests(pattern) { |request| held << request }
     yield held
   ensure
-    browser.command("Fetch.disable")
-    browser.off(:request, listener) if listener
+    stop_pausing_requests
   end
 
   test "a plain click on a note's picture opens the viewer with its name, facts and position" do

@@ -423,9 +423,30 @@ class ContentSpiel::BackupTest < ActiveSupport::TestCase
     assert_empty @runner.calls
   end
 
-  # macOS's CoreFoundation sets __CF_USER_TEXT_ENCODING inside every process.
+  # The variables a Ruby child sets inside itself whatever it is handed:
+  # macOS's CoreFoundation adds __CF_USER_TEXT_ENCODING to every process, and
+  # a prebuilt Ruby may add its own (mise's adds PKG_CONFIG_PATH). They are
+  # measured with an empty environment by a plain spawn, never the runner (a
+  # runner that leaked a variable would leak it into the measure too), and
+  # left out, so what remains is what the runner passed.
+  def interpreter_own_keys
+    @interpreter_own_keys ||= begin
+      read, write = IO.pipe
+      pid = Process.spawn({}, RbConfig.ruby, "-e", "print ENV.keys.join(',')", unsetenv_others: true, out: write, in: File::NULL)
+      write.close
+      keys = read.read.split(",")
+      Process.wait(pid)
+      read.close
+      keys
+    end
+  end
+
+  def keys_script(rest)
+    "print (ENV.keys - #{interpreter_own_keys.inspect}).sort.join(','), ' ', #{rest}"
+  end
+
   test "the runner hands the child only the given environment and its stdin from /dev/null, never through a shell" do
-    script = "print ENV.keys.grep_v(/\\A__CF_/).sort.join(','), ' ', ARGV.inspect"
+    script = keys_script("ARGV.inspect")
     outcome = Runner.new.call([ RbConfig.ruby, "-e", script, "$HOME; echo x" ], env: { "ONLY" => "1" })
     assert_equal 0, outcome.exit_status
     assert_equal "ONLY [\"$HOME; echo x\"]", outcome.stdout
@@ -470,7 +491,7 @@ class ContentSpiel::BackupTest < ActiveSupport::TestCase
 
     # The real runner, with or without an ionice on this host: the tool runs,
     # with only its own variables and an empty stdin.
-    script = "print ENV.keys.grep_v(/\\A__CF_/).sort.join(','), ' ', $stdin.read.inspect"
+    script = keys_script("$stdin.read.inspect")
     outcome = Runner.new.call(NICE + [ RbConfig.ruby, "-e", script ], env: { "PATH" => Backup::PATH })
     assert_equal [ 0, "PATH \"\"", "" ], [ outcome.exit_status, outcome.stdout, outcome.stderr ]
   end
