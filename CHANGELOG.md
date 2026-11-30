@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.0 (2026-11-30)
+
 ### Environment
 
 - The backup accessory's variables, on the accessory only (the web container gets none of them; `docs/reference/backups.md`, `docs/reference/hosting.md`, "Every variable the code reads"): `BACKUP_REPOSITORY` (restic's repository, `s3:https://<endpoint>/<bucket>/<folder>`; unset, backups are not configured and `bin/backup run` says so and exits 0), `BACKUP_SITE` (the snapshots' host and tag, the service's name in the template; default `contentspiel`), `BACKUP_HOUR` (0 to 23 UTC, default 3), `BACKUP_EVERY` (the hours between runs, 1, 2, 3, 4, 6, 8, 12 or 24, default 24; the runs fall at `BACKUP_HOUR` and every that many hours after it), `RESTIC_PASSWORD` (a secret, the repository's encryption password: **losing it loses every backup**), `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (a secret; the bucket's key pair), `AWS_DEFAULT_REGION` (where the provider asks for one, `auto` for Cloudflare R2) and `PGUSER` (the role `pg_dump` connects as, default `postgres`), with `PGHOST` and `POSTGRES_PASSWORD`, which the template's database accessory already has.
