@@ -1,0 +1,94 @@
+#!/usr/bin/env ruby
+# Measures again the two tables `bin/test-shard` deals CI's shards by
+# (test/system_test_seconds.yml, test/unit_test_seconds.yml), from the logs of
+# one green CI run:
+#
+#   bin/test-seconds RUN_ID
+#
+# A shard runs its tests with `-v`, which prints every test as
+# `Class#test_name = 1.23 s = .`; a file's number is the sum of its tests'
+# seconds, and a test's class finds its file (the `class` lines at the top of
+# the suite's test files). The logs come from `gh run view RUN_ID --log`, each
+# line led by its job's name, so `system-test-shard (n)` is the browser suite
+# and `test-shard (n)` the unit suite. A run with a failed or retried shard
+# measures nothing true: take a green run of the shard counts the workflow
+# has now. The tables are rewritten whole; commit them.
+require "open3"
+require "date"
+load File.expand_path("test-shard", __dir__)
+
+module TestSeconds
+  LINE = /\b([A-Z][\w:]*)#\S.*? = (\d+(?:\.\d+)?) s = [.FES]\s*\z/
+  JOBS = { "system" => /\Asystem-test-shard \(\d+\)\t/, "unit" => /\Atest-shard \(\d+\)\t/ }.freeze
+
+  HEADERS = {
+    "system" => <<~TEXT,
+      # Seconds each system test file took on a CI runner: the sum of each file's
+      # per-test times, as the browser shards' logs print them with `-v` (measured
+      # on %{date} from the run of actions %{run}, %{tests} tests; a runner's pace
+      # is not a laptop's). `bin/test-shard system` deals CI's browser shards by
+      # these numbers so the jobs finish at about the same time. A shard runs four
+      # worker processes, so its test time is about a quarter of its sum. A file
+      # the table does not list is weighed by its number of tests, an entry for a
+      # file that is gone is ignored, and a stale number only makes the shards
+      # uneven. Written by `bin/test-seconds RUN_ID`; never edited by hand.
+    TEXT
+    "unit" => <<~TEXT
+      # Seconds each unit test file took on a CI runner (every test file outside
+      # test/system/): the sum of each file's per-test times, as the unit shards'
+      # logs print them with `-v` (measured on %{date} from the run of actions
+      # %{run}, %{tests} tests; a runner's pace is not a laptop's). `bin/test-shard
+      # unit` deals CI's unit shards by these numbers so the jobs finish at about
+      # the same time. A file the table does not list is weighed by its number of
+      # tests, an entry for a file that is gone is ignored, and a stale number only
+      # makes the shards uneven. Written by `bin/test-seconds RUN_ID`; never edited
+      # by hand.
+    TEXT
+  }.freeze
+
+  # Every test class of the suite and the file that declares it.
+  def self.classes(suite, root)
+    TestShard.files(suite, root).each_with_object({}) do |path, map|
+      File.read(File.join(root, path)).scan(/^class\s+([A-Z][\w:]*)/) { |(name)| map[name] = path }
+    end
+  end
+
+  # The suite's seconds per file from the run's log lines, and the number of
+  # tests counted; a class no file declares is named in `unknown`.
+  def self.measure(suite, lines, root)
+    classes = classes(suite, root)
+    seconds = Hash.new(0.0)
+    tests = 0
+    unknown = []
+    lines.each do |line|
+      next unless line.match?(JOBS.fetch(suite))
+      next unless (match = LINE.match(line.chomp))
+
+      path = classes[match[1]] or (unknown << match[1]; next)
+      seconds[path] += match[2].to_f
+      tests += 1
+    end
+    [ seconds.sort.to_h { |path, total| [ path, total.round(1) ] }, tests, unknown.uniq.sort ]
+  end
+
+  def self.table(suite, seconds, run:, date:, tests:)
+    format(HEADERS.fetch(suite), date:, run:, tests:) + seconds.map { |path, total| "#{path}: #{total}\n" }.join
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  run = ARGV[0]
+  abort "usage: bin/test-seconds RUN_ID (a green CI run)" unless run&.match?(/\A\d+\z/)
+
+  log, status = Open3.capture2("gh", "run", "view", run, "--log")
+  abort "gh run view #{run} --log failed" unless status.success?
+  lines = log.lines.map { |line| line.gsub(/\e\[[0-9;]*m/, "") }
+
+  TestShard::SUITES.each do |suite, spec|
+    seconds, tests, unknown = TestSeconds.measure(suite, lines, TestShard::ROOT)
+    abort "no #{suite} test times in run #{run}" if tests.zero?
+    warn "#{suite}: no file declares #{unknown.join(", ")}" if unknown.any?
+    File.write(File.join(TestShard::ROOT, spec[:seconds]), TestSeconds.table(suite, seconds, run:, date: Date.today.iso8601, tests:))
+    puts "#{spec[:seconds]}: #{seconds.size} files, #{tests} tests, #{seconds.values.sum.round} s"
+  end
+end

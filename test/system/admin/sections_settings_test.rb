@@ -82,8 +82,12 @@ class Admin::SectionsSettingsSystemTest < Admin::SectionsSystemTestCase
 
   # Typing into the settings claims the section for this tab: the hold that
   # closing must let go of.
+  # Typed without leaving the field, as a person types before pressing Close
+  # or Escape: `fill_in` leaves the field by itself (cuprite's set blurs and
+  # refocuses), and that `focusout` would send the save the test means the
+  # closing to send.
   def claim_by_typing
-    fill_in id: "block-#{@section.id}-anchor", with: "about"
+    find_field(id: "block-#{@section.id}-anchor").send_keys("about")
     assert_eventually(message: "the section was never claimed") { Editing::Reservation.of(@section).exists? }
   end
 

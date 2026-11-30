@@ -337,11 +337,11 @@ class SearchSuggestionsSystemTest < ApplicationSystemTestCase
   # the copy `setup`'s visit fetched is not used instead. Both are put back
   # after, also when the block fails: the browser is shared.
   def with_script_blocked(name)
-    network.cache(disable: true)
+    network.cache = false
     network.blocklist = [ %r{/controllers/#{Regexp.escape(name)}[-.]} ]
     yield
   ensure
     network.blocklist = []
-    network.cache(disable: false)
+    network.cache = true
   end
 end

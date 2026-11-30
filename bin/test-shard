@@ -1,14 +1,15 @@
 #!/usr/bin/env ruby
-# The test files of one CI shard, one per line: `bin/test-shard system 2 6` is
-# the third of six shards of the browser suite, `bin/test-shard unit 0 2` the
-# first of two of the unit suite (every test file outside test/system/). CI runs
-# both suites as several jobs side by side (.github/workflows/ci.yml), because a
-# GitHub runner has two cores and the browser suite on two processes takes half
-# an hour, the unit suite on two about nine minutes. The files are dealt so the
+# The test files of one CI shard, one per line: `bin/test-shard system 2 10` is
+# the third of ten shards of the browser suite, `bin/test-shard unit 0 4` the
+# first of four of the unit suite (every test file outside test/system/). CI runs
+# both suites as several jobs side by side (.github/workflows/ci.yml, which says
+# why these numbers), because on one runner's four workers the browser suite
+# takes about 38 minutes and the unit suite about 16. The files are dealt so the
 # shards take about the same TIME, not the same number of tests (a mind graph
 # test costs seven seconds, a toast test one): heaviest file first, each to the
 # shard that is lightest so far, by the seconds in the suite's own table
-# (test/system_test_seconds.yml, test/unit_test_seconds.yml). One dealing for
+# (test/system_test_seconds.yml, test/unit_test_seconds.yml, which
+# `bin/test-seconds RUN_ID` measures again from a green run). One dealing for
 # both suites: only the files and the table differ.
 # Every file lands in exactly one shard (test/lib/test_shards_test.rb).
 require "yaml"

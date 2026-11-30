@@ -314,12 +314,12 @@ class GalleryBlockSystemTest < ApplicationSystemTestCase
 
   def with_script_blocked(name)
     network = page.driver.browser.network
-    network.cache(disable: true)
+    network.cache = false
     network.blocklist = [ %r{/controllers/#{Regexp.escape(name)}[-.]} ]
     yield
   ensure
     network.blocklist = []
-    network.cache(disable: false)
+    network.cache = true
   end
 
   test "back to a cached page the carousel shows no stale words" do
