@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- A public page is drawn once per change and served from the cache store after that (Solid Cache, no new service), with or without a CDN; a publish shows on the next request as before. The content version is one statement instead of four.
+
 ### Migrations
 
 - `20261203120000` adds `public_site_versions.next_change_at`, the next moment something scheduled comes into force, filled from the rows; no action needed.

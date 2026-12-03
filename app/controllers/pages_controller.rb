@@ -120,7 +120,7 @@ class PagesController < PublicController
       # What the ETag says of the record is its copy's id (`etag_key_of`): the
       # copy never changes once taken, so the id names its content, and a
       # change that comes into force by the clock is a different id AND a
-      # different content version (the newest `live_at` in force). The images
+      # different content version (`PublicSite::Version.current`). The images
       # and their variants are loaded only past `stale?`, for a response that
       # is actually rendered.
       cache_for_visitors
