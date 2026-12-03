@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Migrations
+
+- `20261203120000` adds `public_site_versions.next_change_at`, the next moment something scheduled comes into force, filled from the rows; no action needed.
+
 ## 0.11.1 (2026-11-30)
 
 ### Changed

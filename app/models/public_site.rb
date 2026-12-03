@@ -64,22 +64,19 @@
 module PublicSite
   module_function
 
-  # Four queries: the counter, the two publication times and the newest copy
-  # in force. The last follows copies by the clock: a copy with a time of its
-  # own (a change scheduled for later) bumps nothing when it is taken, and
-  # comes into force when that time passes, with no write, so the version
-  # must change then and not before. It is read from the copies, not from a
-  # job having run (`settled_at`), so a request a second after the time gets
-  # the new version. A scheduled RECORD's copy is in force at once and shown
-  # from the record's `published_at`, which the second and third parts already
-  # follow. Served by `index_published_versions_on_live_at`.
+  # The counter's digits alone, in one statement while nothing scheduled is
+  # due (`PublicSite::Version.current`). The clock's own changes, which write
+  # no row when their time comes (a scheduled page or post going live, a
+  # change published with a time of its own coming into force), are kept as
+  # one moment on the counter's row, `next_change_at`: the schedule's writers
+  # lower it (`Publishable`, `Publishing::Version`), the first reader at or
+  # after it moves the counter once and stores the moment after it, and
+  # `SyncWentLiveJob` notes it again from the rows every few minutes, which
+  # catches a schedule written around the services. So a request a second
+  # after the time gets the new version, and every other request reads one
+  # row.
   def content_version
-    [
-      PublicSite::Version.current,
-      Page.kept.published.maximum(:published_at),
-      Post.kept.published.maximum(:published_at),
-      Publishing::Version.in_force.maximum(:live_at)
-    ].map { |value| value.is_a?(Integer) ? value : value&.to_f }.join("-")
+    PublicSite::Version.current.to_s
   end
 
   # `content_version`, computed at most once per request (or job, or MCP

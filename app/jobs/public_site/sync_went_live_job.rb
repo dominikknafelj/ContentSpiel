@@ -19,6 +19,11 @@ module PublicSite
   # (production), like the trash sweep; in development and test nothing
   # sweeps on its own.
   #
+  # It is also the safety net of the content version's `next_change_at`
+  # (`PublicSite::Version`): each run notes the next moment found in the
+  # rows, so a schedule written around the services, or a note lost to a
+  # race with a reader, is picked up within one interval.
+  #
   # No service and no audit event: `public_paths` is derived data the models
   # maintain themselves, and nothing an editor wrote changes here. It still
   # runs as the trusted nil actor on the `:system` channel, like every job
@@ -32,6 +37,8 @@ module PublicSite
     def perform
       Current.set(actor: nil, channel: :system) do
         Paths.refresh
+        next_change = PublicSite::Version.next_change_after(Time.current)
+        PublicSite::Version.note_change_at!(next_change) if next_change
       rescue StandardError => e
         Rails.logger.error("[public_paths] couldn't settle what went live: #{e.class}: #{e.message}")
       end

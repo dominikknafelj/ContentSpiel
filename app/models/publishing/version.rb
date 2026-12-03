@@ -20,6 +20,11 @@ module Publishing
     belongs_to :record, polymorphic: true
     belongs_to :created_by, class_name: "User", optional: true
 
+    # A copy with a time of its own comes into force with no write: the
+    # content version's `next_change_at` is told, after the commit, so the
+    # first reader past the instant moves the counter.
+    after_create_commit :note_coming_into_force
+
     scope :of, ->(record) { where(record_type: record.class.polymorphic_name, record_id: record.id) }
     # Copies whose time has come.
     scope :in_force, ->(now = Time.current) { where(live_at: ..now) }
@@ -287,5 +292,14 @@ module Publishing
     end
 
     def readonly? = persisted?
+
+    private
+
+    def note_coming_into_force
+      return unless live_at > Time.current
+
+      at = live_at
+      ActiveRecord.after_all_transactions_commit { PublicSite::Version.note_change_at!(at) }
+    end
   end
 end

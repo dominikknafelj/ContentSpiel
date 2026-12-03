@@ -1,5 +1,6 @@
 require "test_helper"
 require Rails.root.join("db/migrate/20261005150000_create_public_site_versions").to_s
+require Rails.root.join("db/migrate/20261203120000_add_next_change_at_to_public_site_versions").to_s
 
 # The migration leaves exactly one version row, counting from 0, so a
 # migrated database never depends on the first bump to create it. The table
@@ -8,7 +9,17 @@ require Rails.root.join("db/migrate/20261005150000_create_public_site_versions")
 # transaction (Postgres DDL is transactional) and runs `up` again.
 class CreatePublicSiteVersionsMigrationTest < ActiveSupport::TestCase
   setup do
-    ActiveRecord::Migration.suppress_messages { CreatePublicSiteVersions.new.migrate(:down) }
+    ActiveRecord::Migration.suppress_messages do
+      AddNextChangeAtToPublicSiteVersions.new.migrate(:down)
+      CreatePublicSiteVersions.new.migrate(:down)
+    end
+    PublicSite::Version.reset_column_information
+  end
+
+  # The column information the test reset describes the table as it stood
+  # inside the rolled-back transaction: read it again from the real one.
+  def after_teardown
+    super
     PublicSite::Version.reset_column_information
   end
 
@@ -16,6 +27,7 @@ class CreatePublicSiteVersionsMigrationTest < ActiveSupport::TestCase
     previous = ActiveRecord::Migration.verbose
     ActiveRecord::Migration.verbose = false
     CreatePublicSiteVersions.new.migrate(:up)
+    AddNextChangeAtToPublicSiteVersions.new.migrate(:up)
     PublicSite::Version.reset_column_information
   ensure
     ActiveRecord::Migration.verbose = previous

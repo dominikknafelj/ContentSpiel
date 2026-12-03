@@ -29,6 +29,9 @@ module Publishable
     # transaction may hold several saves of one record, of which
     # `after_commit` sees only the last.
     before_save :note_live_before_change
+    # A schedule is no write at its instant: the version row is told the
+    # moment, once, after the commit (`PublicSite::Version.note_change_at!`).
+    before_save :note_schedule
     # The mark that the rows have moved on from what is published
     # (`unpublished_changes_at`, drafts spec §4.4). After the save, so that
     # `saved_changes` says what it wrote; a save marks, and a `touch` (which
@@ -104,6 +107,19 @@ module Publishable
     # the trash, a post's type; a new record. Or-ed across the saves of one
     # transaction, like the line above.
     @immediate_change ||= new_record? || (changed - Publishing.content_columns(self) - BOOKKEEPING).any?
+  end
+
+  # A `published_at` set to a moment still ahead lowers the version row's
+  # `next_change_at` to it, once the transaction commits (a rollback notes
+  # nothing). Read here, while the change is pending, for the reason
+  # `note_live_before_change` is: by `after_commit` closure_tree has reloaded
+  # a `Page`. A schedule later taken back or moved later leaves its early
+  # moment noted, which costs one extra bump at it and never a missed one.
+  def note_schedule
+    return unless will_save_change_to_published_at? && published_at.present? && published_at > Time.current
+
+    at = published_at
+    ActiveRecord.after_all_transactions_commit { PublicSite::Version.note_change_at!(at) }
   end
 
   # A column a copy holds has changed on a record, or a touch says a write

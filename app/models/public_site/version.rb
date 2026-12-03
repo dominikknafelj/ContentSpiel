@@ -1,7 +1,7 @@
 # The stored half of the public site's content version (technical cleanup
-# spec §4.8): one row, one counter. `PublicSite.bump_version!` is the only
-# caller of `bump!`, and `PublicSite.content_version` the only reader a
-# request needs; see `app/models/public_site.rb` for what moves it and why.
+# spec §4.8): one row, one counter, and the next moment something scheduled
+# comes into force. `PublicSite.bump_version!` is the only caller of `bump!`,
+# and `PublicSite.content_version` the only reader a request needs; see `app/models/public_site.rb` for what moves it and why.
 #
 # The row is the one with `ROW_ID`. A database built from `db/schema.rb`
 # rather than by the migration (every test database, `db:schema:load`) has
@@ -12,9 +12,52 @@ module PublicSite
 
     ROW_ID = 1
 
-    # One query.
-    def self.current
-      where(id: ROW_ID).pick(:counter) || 0
+    # The counter, in one statement while nothing scheduled is due (`next_change_at`
+    # nil or after `now`). A scheduled page, post or change comes into force
+    # with no write, so the clock moves the counter here: the first reader at
+    # or after `next_change_at` runs one `UPDATE ... WHERE next_change_at <=
+    # now RETURNING counter`, which adds 1 and stores the moment after it
+    # (`next_change_after`, read before the UPDATE and handed to it as a bound
+    # value). Two readers racing for the same instant move the counter once:
+    # the one whose UPDATE matches no row (the other already moved
+    # `next_change_at` past `now`) reads the counter again. A schedule noted
+    # between that read and the UPDATE can be overwritten by it; the sweep
+    # (`PublicSite::SyncWentLiveJob`) notes it again within minutes.
+    def self.current(now: Time.current)
+      counter, due = where(id: ROW_ID).pick(:counter, :next_change_at)
+      return counter || 0 if due.nil? || due > now
+
+      # sql: `UPDATE ... RETURNING` conditional on the row's own column; Arel's update_all returns no value
+      moved = connection.select_values(sanitize_sql_array([
+        "UPDATE public_site_versions SET counter = counter + 1, next_change_at = ?, updated_at = ? " \
+        "WHERE id = ? AND next_change_at <= ? RETURNING counter",
+        next_change_after(now), now, ROW_ID, now
+      ]))
+      moved.first || where(id: ROW_ID).pick(:counter) || 0
+    end
+
+    # The earliest moment after `now` at which something scheduled comes into
+    # force: a kept page's or post's `published_at`, or a copy's `live_at`.
+    # nil when nothing is waiting.
+    def self.next_change_after(now)
+      [
+        Page.kept.where(Page.arel_table[:published_at].gt(now)).minimum(:published_at),
+        Post.kept.where(Post.arel_table[:published_at].gt(now)).minimum(:published_at),
+        Publishing::Version.pending(now).minimum(:live_at)
+      ].compact.min
+    end
+
+    # Lowers `next_change_at` to `time` when `time` is earlier or nothing was
+    # noted, and never moves the counter: a schedule changes nothing a visitor
+    # sees until its instant. One upsert; the conflict branch keeps the lesser
+    # (`LEAST` ignores a NULL). A schedule taken back or moved later leaves
+    # the early moment where it was: that costs one extra bump at it, never a
+    # missed one.
+    def self.note_change_at!(time)
+      upsert({ id: ROW_ID, counter: 0, next_change_at: time }, unique_by: :id,
+        # sql: `upsert`'s ON CONFLICT ... DO UPDATE SET takes SQL text; Arel has no node for the `excluded` row or LEAST
+        on_duplicate: Arel.sql("next_change_at = LEAST(public_site_versions.next_change_at, excluded.next_change_at), updated_at = excluded.updated_at"))
+      nil
     end
 
     # One statement, with no "is there a row" branch in Ruby: `INSERT ...

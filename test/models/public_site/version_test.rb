@@ -53,6 +53,50 @@ class PublicSite::VersionTest < ActiveSupport::TestCase
     record.reload
   end
 
+  # --- The version in one statement ------------------------------------------
+
+  test "reading the version is one statement while nothing is due" do
+    create_post(title: "Live")
+    PublicSite::Version.bump!
+    statements = capture_sql { PublicSite.content_version }
+    assert_equal 1, statements.size, statements.join("\n")
+  end
+
+  test "a schedule lowers next_change_at and leaves the counter alone" do
+    post = create_post(title: "Later", published: false)
+    at = 2.days.from_now.change(usec: 0)
+    before = PublicSite::Version.current
+    ok(Posts::Save.call(post, attributes: { published_at: at }))
+    assert_equal before, PublicSite::Version.current
+    assert_equal at, PublicSite::Version.find(PublicSite::Version::ROW_ID).next_change_at
+  end
+
+  test "two readers after the instant move the counter once" do
+    post = create_post(title: "Later", published: false)
+    at = 1.hour.from_now.change(usec: 0)
+    ok(Posts::Save.call(post, attributes: { published_at: at }))
+    before = PublicSite::Version.current
+    travel_to(at + 1.second) do
+      first = PublicSite::Version.current
+      second = PublicSite::Version.current
+      assert_equal [ before + 1, before + 1 ], [ first, second ]
+      assert_equal [ PublicSite::Version.next_change_after(Time.current) ],
+        [ PublicSite::Version.find(PublicSite::Version::ROW_ID).next_change_at ]
+    end
+  end
+
+  test "the next schedule after a due one is kept" do
+    first = create_post(title: "First", published: false)
+    second = create_post(title: "Second", published: false)
+    ok(Posts::Save.call(first, attributes: { published_at: 1.hour.from_now.change(usec: 0) }))
+    later = 3.hours.from_now.change(usec: 0)
+    ok(Posts::Save.call(second, attributes: { published_at: later }))
+    travel_to(2.hours.from_now) do
+      PublicSite::Version.current
+      assert_equal later, PublicSite::Version.find(PublicSite::Version::ROW_ID).next_change_at
+    end
+  end
+
   # --- Drafts: nothing moves ---------------------------------------------------
 
   test "creating and editing a draft post stays" do
@@ -627,18 +671,14 @@ class PublicSite::VersionTest < ActiveSupport::TestCase
 
   # --- The version itself ------------------------------------------------------
 
-  test "the version read costs exactly four queries" do
+  test "the version read costs exactly one query" do
     create_post(title: "Live")
     PublicSite::Version.current # the first read of a model loads its schema
-    Publishing::Version.in_force.maximum(:live_at)
 
     statements = capture_sql { PublicSite.content_version }
 
-    assert_equal 4, statements.size, statements.join("\n")
+    assert_equal 1, statements.size, statements.join("\n")
     assert_match(/public_site_versions/, statements[0])
-    assert_match(/MAX\("pages"."published_at"\)/, statements[1])
-    assert_match(/MAX\("posts"."published_at"\)/, statements[2])
-    assert_match(/MAX\("published_versions"."live_at"\)/, statements[3])
   end
 
   test "the per-request memo is one read, and a bump clears it" do
@@ -676,8 +716,8 @@ class PublicSite::VersionTest < ActiveSupport::TestCase
     assert statements.all? { |sql| sql.match?(/\AINSERT INTO "public_site_versions" .* ON CONFLICT \("id"\) DO UPDATE SET counter = public_site_versions.counter \+ 1/) }, statements.join("\n")
   end
 
-  # No write happens when a scheduled record's time comes: the two
-  # publication-time lookups are what make the next request see it.
+  # No write happens when a scheduled record's time comes: the first read at
+  # or after the noted instant moves the counter, once.
   test "a scheduled post going live by the clock changes the version with no write" do
     create_post(title: "Already live")
     ok(Posts::Save.call(create_post(title: "Later", published: false), attributes: { published_at: 1.hour.from_now }))
@@ -688,7 +728,7 @@ class PublicSite::VersionTest < ActiveSupport::TestCase
     end
     travel_to 61.minutes.from_now do
       assert_not_equal before_version, PublicSite.content_version
-      assert_equal before_counter, counter, "no write: the counter itself has not moved"
+      assert_equal before_counter + 1, counter, "the first read past the instant moved the counter once"
     end
   end
 
@@ -706,7 +746,14 @@ class PublicSite::VersionTest < ActiveSupport::TestCase
     ok(Trash::Move.call(post.reload))
     before = PublicSite.content_version
 
-    travel_to(61.minutes.from_now) { assert_equal before, PublicSite.content_version }
+    # The noted instant stays (one extra bump there is harmless), but nothing
+    # is waiting after it: the trashed post is not counted.
+    travel_to(61.minutes.from_now) do
+      assert_operator PublicSite.content_version.to_i, :<=, before.to_i + 1
+      assert_nil PublicSite::Version.next_change_after(Time.current)
+      settled = PublicSite.content_version
+      assert_equal settled, PublicSite.content_version
+    end
   end
 
   test "the rake task bumps and prints the new counter" do
