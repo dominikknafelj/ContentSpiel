@@ -124,25 +124,31 @@ class PagesController < PublicController
       # different content version (`PublicSite::Version.current`). The images
       # and their variants are loaded only past `stale?`, for a response that
       # is actually rendered.
-      cache_for_visitors
       #
       # The same parts, with the language, path and format, key the page's
       # stored HTML (`PublicSite::PageCache`): past `stale?` a page whose
       # parts have not moved is one read of the store and draws no block.
+      # Only while `perform_caching` is on (production, and development after
+      # `bin/rails dev:cache`): the key holds no template digest, so in
+      # development an edited template would be served from the store.
+      cache_for_visitors
       keys = light ? [ etag_key_of(result.record) ] : [ @page, @post ].map { |record| etag_key_of(record) } # public: rows (the ETag names the copy's id, not content)
       etag_parts = public_etag_parts(keys)
       if stale?(etag: etag_parts, public: true)
-        page_key = PublicSite::PageCache.key(etag_parts, path: "#{effective_locale}#{requested_path}", format: request.format.to_s)
-        stored = PublicSite::PageCache.read(page_key)
+        page_key = PublicSite::PageCache.key(etag_parts, path: "#{effective_locale}#{requested_path}", format: request.format.to_s) if perform_caching
+        stored = page_key && PublicSite::PageCache.read(page_key)
         if stored
           page_cache_attribute("hit")
           render html: stored.html_safe, layout: false # stored: the whole page, layout included, drawn by an earlier miss
         else
-          page_cache_attribute("miss")
+          page_cache_attribute("miss") if page_key
           assign_record(result.record) if light # public: rows (assign_record reads the copy through as_published)
           preload_page_images(@page)
           render :show
-          PublicSite::PageCache.write(page_key, response.body) unless CodeHighlight.late?
+          # A page whose Code block ran out of time is drawn plain, and a page
+          # drawn with a per-request CSP nonce holds that nonce: neither is
+          # stored (`PublicSite::PageCache`, "What is never stored").
+          PublicSite::PageCache.write(page_key, response.body) if page_key && !CodeHighlight.late? && !request.content_security_policy_nonce_generator
         end
       end
     when :redirect

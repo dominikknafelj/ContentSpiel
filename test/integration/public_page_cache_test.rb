@@ -2,12 +2,15 @@ require "test_helper"
 
 # The whole-page cache (`PublicSite::PageCache`): a page drawn once per change
 # and served from the cache store afterwards, under the same parts as its ETag.
-# On a real store, since the suite's null store would hide all of it.
+# On a real store, since the suite's null store would hide all of it, and with
+# `perform_caching` on, as production has it.
 class PublicPageCacheTest < ActionDispatch::IntegrationTest
   setup do
     site_settings(:default).update!(setup_completed_at: Time.current)
     @original_cache = Rails.cache
     Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    @original_perform_caching = ActionController::Base.perform_caching
+    ActionController::Base.perform_caching = true
     @page = create_page(title: "Cached page")
     add_block(:rich_text, body: rich_doc("Some words"))
     add_block(:code, settings: { "language" => "ruby", "code" => "def top; end" })
@@ -15,7 +18,10 @@ class PublicPageCacheTest < ActionDispatch::IntegrationTest
     publish_changes(@page)
   end
 
-  teardown { Rails.cache = @original_cache }
+  teardown do
+    Rails.cache = @original_cache
+    ActionController::Base.perform_caching = @original_perform_caching
+  end
 
   def add_block(type, body: nil, settings: nil, owner: @page)
     translations = body ? { "en" => { body: body } } : {}
@@ -88,6 +94,44 @@ class PublicPageCacheTest < ActionDispatch::IntegrationTest
     with_singleton_override(CodeHighlight, :late?, -> { true }) { get path }
     assert_response :ok
     assert_empty page_keys
+  end
+
+  test "with perform_caching off the store is neither read nor written" do
+    ActionController::Base.perform_caching = false
+    2.times do
+      get path
+      assert_response :ok
+    end
+    assert_empty page_keys
+  end
+
+  # The nonce would be served to every visitor after the first.
+  test "a page drawn for a request with a CSP nonce generator is not stored" do
+    env = Rails.application.env_config
+    key = "action_dispatch.content_security_policy_nonce_generator"
+    original = env[key]
+    env[key] = ->(_request) { SecureRandom.base64(16) }
+    get path
+    assert_response :ok
+    assert_empty page_keys
+  ensure
+    env[key] = original
+  end
+
+  test "a deploy is a miss" do
+    get path
+    assert_equal 1, page_keys.size
+    with_singleton_override(RichText, :code_revision, -> { "another-deploy" }) { get path }
+    assert_response :ok
+    assert_equal 2, page_keys.size
+  end
+
+  test "a theme change is a miss" do
+    get path
+    assert_equal 1, page_keys.size
+    with_singleton_override(Theme.current, :fingerprint, -> { "another-theme" }) { get path }
+    assert_response :ok
+    assert_equal 2, page_keys.size
   end
 
   test "a HEAD and a request with an unrelated query get the GET's status and headers" do

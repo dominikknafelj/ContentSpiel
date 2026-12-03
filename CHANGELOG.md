@@ -4,11 +4,11 @@
 
 ### Changed
 
-- A public page is drawn once per change and served from the cache store after that (Solid Cache, no new service), with or without a CDN; a publish shows on the next request as before. The content version is one statement instead of four.
+- A public page is drawn once per change and served from the cache store after that (Solid Cache, no new service), with or without a CDN; a publish shows on the next request as before. Development stores no page unless `bin/rails dev:cache` turned caching on. The content version is one statement instead of four.
 
 ### Migrations
 
-- `20261203120000` adds `public_site_versions.next_change_at`, the next moment something scheduled comes into force, filled from the rows; no action needed.
+- `20261203120000` adds `public_site_versions.next_change_at`, the next moment something scheduled comes into force, filled from the rows (the version row is inserted when a database has none); no action needed.
 
 ## 0.11.1 (2026-11-30)
 

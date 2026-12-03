@@ -24,7 +24,14 @@
 # is another controller), and a page whose Code block ran out of the request's
 # time and was left uncoloured (`CodeHighlight.late?`): the next request draws
 # it coloured, and a stored plain one would be served for as long as the key
-# lives.
+# lives; nor a page drawn for a request with a Content-Security-Policy nonce
+# generator, whose nonce would be served to every visitor after.
+#
+# ONLY WHILE CACHING IS ON: the controller reads and writes here only when
+# its `perform_caching` is true (production; development after `bin/rails
+# dev:cache`). The key holds no template digest (`stale?` adds one to the
+# ETag; this key does not), so in development, whose memory store outlives an
+# edited template, the store would serve the page drawn before the edit.
 #
 # WHY A DAY: the key moves with every change, so the lifetime bounds only how
 # long an entry nobody asks for again stays in the store.
