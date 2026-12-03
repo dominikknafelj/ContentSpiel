@@ -76,8 +76,9 @@ module Publishable
   # time only -- not its ancestors' and not the trash -- so a live page under
   # a draft parent, or a live post in the trash, answers true: more bumps than
   # strictly needed, never fewer. A scheduled record answers false until its
-  # time has passed; that moment is covered by `PublicSite.content_version`'s
-  # own publication-time lookups, not by a write.
+  # time has passed; that moment is noted on the version row
+  # (`next_change_at`, `note_schedule`) and the first reader past it moves the
+  # counter (`PublicSite::Version.current`), not a write.
   #
   # True also after a `touch`, which runs neither `before_save` nor any dirty
   # tracking: a touched record's publication is unchanged, so `live?` is the
@@ -159,9 +160,10 @@ module Publishable
   # The version moves for a committed change the public can see. With a copy
   # (`Publishing`), that is only what is immediate: the copy's content does
   # not change when the rows do, and taking the next copy bumps
-  # (publishing the changes), or, for a change with a time of its own,
-  # the part of `PublicSite.content_version` that follows the copies by the
-  # clock. Without a copy in force the rows are what the site shows, and every write
+  # (publishing the changes), or, for a change with a time of its own, the
+  # first reader past the moment `take!` noted on the version row
+  # (`next_change_at`, `PublicSite::Version.current`). Without a copy in force
+  # the rows are what the site shows, and every write
   # moves it, as it always did. A `touch` (a block's write) notes nothing, so
   # it moves the version only without a copy.
   def bump_public_version_when_live

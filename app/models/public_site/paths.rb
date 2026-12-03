@@ -667,8 +667,8 @@ module PublicSite
     # is never served from the render cache for that reason
     # (`RichText::Document#to_html`). A record that stops or starts being
     # live in the same save is bumped by its own `after_commit`, and one that
-    # goes live by the clock by `PublicSite.content_version`'s publication
-    # times.
+    # goes live by the clock by the first reader past the moment noted on the
+    # version row (`next_change_at`, `PublicSite::Version.current`).
     def write_all(desired, stored: nil, held: nil, hosts: {})
       records = desired.keys
       return [] if records.empty?

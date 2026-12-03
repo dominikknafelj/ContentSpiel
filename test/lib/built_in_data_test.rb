@@ -54,7 +54,8 @@ class BuiltInDataTest < ActiveSupport::TestCase
     "20261011120000_create_published_versions" => { derived: "a first copy of each page and post that was published" },
     "20261031120000_adopt_existing_image_variants" => { derived: "the widths images already had" },
     "20261104090300_grant_forms_permissions_to_admin_group" => { built_in: "Groups::EnsureBuiltIns" },
-    "20261116090000_add_content_types_to_site_settings" => { lazy: "the post types an existing site keeps on; a new site's row takes the column's default, Blog alone" }
+    "20261116090000_add_content_types_to_site_settings" => { lazy: "the post types an existing site keeps on; a new site's row takes the column's default, Blog alone" },
+    "20261203120000_add_next_change_at_to_public_site_versions" => { derived: "the next scheduled moment of the pages, posts and copies that existed; a new site has none, and its first schedule's note upserts the row" }
   }.freeze
 
   # What each `built_in:` migration gave a group, as it is written in the

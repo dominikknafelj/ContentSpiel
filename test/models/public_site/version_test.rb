@@ -3,8 +3,9 @@ require_relative "../../support/service_calls"
 require "rake"
 
 # The public content version (technical cleanup spec §4.8): a stored counter
-# that moves when published output can have changed, and only then, plus the
-# newest publication time that has passed.
+# that moves when published output can have changed, by a write's bump or, for
+# something scheduled, by the first reader at or after the moment kept on the
+# version row (`next_change_at`).
 #
 # One case per write path, each through its service where it has one, each
 # saying whether the counter moved. This is the list `app/models/
@@ -257,6 +258,25 @@ class PublicSite::VersionTest < ActiveSupport::TestCase
     before = PublicSite.content_version
     travel_to(at - 1.second) { assert_equal before, PublicSite.content_version }
     travel_to(at + 1.second) { assert_not_equal before, PublicSite.content_version }
+  end
+
+  # `take!` decides between the bump and the note against its transaction's
+  # own `now`: a `live_at` that passes before the commit is noted all the
+  # same, and is due at the next read.
+  test "a scheduled change whose time passes before its copy commits moves the version at the next read" do
+    page = create_page(title: "Before")
+    ok(Pages::Save.call(page, translations: { "en" => { title: "After" } }))
+    at = 1.minute.from_now.change(usec: 0)
+    before = PublicSite::Version.current
+
+    ActiveRecord::Base.transaction do
+      Publishing::Version.take!(page.reload, live_at: at)
+      travel_to(at + 1.second)
+    end
+
+    assert_equal before + 1, PublicSite::Version.current
+  ensure
+    travel_back
   end
 
   test "publishing and unpublishing move, for a post and for a page" do

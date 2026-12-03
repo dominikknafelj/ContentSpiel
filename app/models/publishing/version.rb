@@ -20,11 +20,6 @@ module Publishing
     belongs_to :record, polymorphic: true
     belongs_to :created_by, class_name: "User", optional: true
 
-    # A copy with a time of its own comes into force with no write: the
-    # content version's `next_change_at` is told, after the commit, so the
-    # first reader past the instant moves the counter.
-    after_create_commit :note_coming_into_force
-
     scope :of, ->(record) { where(record_type: record.class.polymorphic_name, record_id: record.id) }
     # Copies whose time has come.
     scope :in_force, ->(now = Time.current) { where(live_at: ..now) }
@@ -106,13 +101,23 @@ module Publishing
           tag_ids: data.fetch("tags", []).map { |tag| tag["id"] }.sort, created_by_id: by&.id, created_at: now,
           settled_at: (now if live_at <= now && row.published_at&.<=(now)))
         # A scheduled record shows nothing yet, so its copy changes nothing the
-        # public can see (the moment it goes live is the content version's own
-        # publication-time lookup, as for the record itself). A scheduled
-        # CHANGE (a future `live_at` on a live record) changes nothing now
-        # either: it comes into force when its time passes, which is the part
-        # of `PublicSite.content_version` that reads the newest `live_at` in
-        # force, so no write and no job is what moves the version then.
-        PublicSite.bump_version! if row.live? && live_at <= now
+        # public can see (the moment it goes live is its `published_at`, which
+        # `Publishable#note_schedule` notes on the version row). A copy with a
+        # time of its own (a future `live_at`) changes nothing now either: it
+        # comes into force when its time passes, with no write, so its moment
+        # is noted on the version row (`next_change_at`) and the first reader
+        # past it moves the counter (`PublicSite::Version.current`). The
+        # choice is made against this transaction's `now`, the same instant
+        # that decided `live_at` and the bump: a copy is either bumped for
+        # here or noted, never neither. The note runs after the commit (a
+        # rolled-back publish notes nothing); a moment that has passed by
+        # then is simply due, and the next reader moves the counter.
+        if live_at <= now
+          PublicSite.bump_version! if row.live?
+        else
+          at = live_at
+          ActiveRecord.after_all_transactions_commit { PublicSite::Version.note_change_at!(at) }
+        end
         # The rows and the newest copy are the same now, so nothing is waiting.
         # Inside this transaction: a publish that is refused or rolled back
         # (the address below raises) leaves the mark where it was.
@@ -292,14 +297,5 @@ module Publishing
     end
 
     def readonly? = persisted?
-
-    private
-
-    def note_coming_into_force
-      return unless live_at > Time.current
-
-      at = live_at
-      ActiveRecord.after_all_transactions_commit { PublicSite::Version.note_change_at!(at) }
-    end
   end
 end
