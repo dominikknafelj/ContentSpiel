@@ -85,7 +85,8 @@ class PagesController < PublicController
       # The ETag is everything the response is built from that Rails' own
       # template digest (of `pages/show` alone) doesn't cover:
       # - the resolved record and the site's content version (`PublicSite`,
-      #   three queries, already read by `read_content_version_first`);
+      #   one statement while nothing scheduled is due, already read by
+      #   `read_content_version_first`);
       # - the settings row, which every page prints (title, tagline, footer)
       #   and whose `stylesheet_mode` decides whether the stylesheet is drawn
       #   in or linked (Settings → Page speed): its `updated_at` is in the
