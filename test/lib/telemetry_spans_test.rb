@@ -26,6 +26,7 @@ class TelemetrySpansTest < ActiveSupport::TestCase
   WRITES = /\.(set_attribute|add_attributes|add_event)\b/
 
   WRITERS = {
+    "app/controllers/pages_controller.rb" => "whether the page came from the page cache, a fixed word, on the request's own span",
     "app/jobs/media/rendition_job.rb" => "the image figures on the job's own span",
     "lib/telemetry/path_scrubber.rb" => "the scrubber's processor rewrites a path or a query an instrumentation started a span with, to what may be sent"
   }.freeze

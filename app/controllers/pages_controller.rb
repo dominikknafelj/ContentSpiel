@@ -124,11 +124,25 @@ class PagesController < PublicController
       # and their variants are loaded only past `stale?`, for a response that
       # is actually rendered.
       cache_for_visitors
+      #
+      # The same parts, with the language, path and format, key the page's
+      # stored HTML (`PublicSite::PageCache`): past `stale?` a page whose
+      # parts have not moved is one read of the store and draws no block.
       keys = light ? [ etag_key_of(result.record) ] : [ @page, @post ].map { |record| etag_key_of(record) } # public: rows (the ETag names the copy's id, not content)
-      if stale?(etag: [ *keys, PublicSite.current_content_version, Current.site, RichText.code_revision, Theme.current.fingerprint, Theme::Stylesheet.current&.digest, Time.current.year, Forms::Encryption.available?, *origin_etag_key, *stale_stylesheet_etag_key ], public: true)
-        assign_record(result.record) if light # public: rows (assign_record reads the copy through as_published)
-        preload_page_images(@page)
-        render :show
+      etag_parts = public_etag_parts(keys)
+      if stale?(etag: etag_parts, public: true)
+        page_key = PublicSite::PageCache.key(etag_parts, path: "#{effective_locale}#{requested_path}", format: request.format.to_s)
+        stored = PublicSite::PageCache.read(page_key)
+        if stored
+          page_cache_attribute("hit")
+          render html: stored.html_safe, layout: false # stored: the whole page, layout included, drawn by an earlier miss
+        else
+          page_cache_attribute("miss")
+          assign_record(result.record) if light # public: rows (assign_record reads the copy through as_published)
+          preload_page_images(@page)
+          render :show
+          PublicSite::PageCache.write(page_key, response.body) unless CodeHighlight.late?
+        end
       end
     when :redirect
       redirect_to result.location, status: result.http_status
@@ -138,6 +152,16 @@ class PagesController < PublicController
   end
 
   private
+
+  # What the ETag is made of, and the stored page's key with it: the part
+  # list above, in one place so the two never differ.
+  def public_etag_parts(keys)
+    [ *keys, PublicSite.current_content_version, Current.site, RichText.code_revision, Theme.current.fingerprint, Theme::Stylesheet.current&.digest, Time.current.year, Forms::Encryption.available?, *origin_etag_key, *stale_stylesheet_etag_key ]
+  end
+
+  def page_cache_attribute(outcome)
+    OpenTelemetry::Trace.current_span.set_attribute("content_spiel.page_cache", outcome)
+  end
 
   # Only the `:found` answer of `show` calls this: a search, a 404 and a
   # redirect never do, and keep the header Rails or
