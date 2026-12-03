@@ -7,17 +7,17 @@
 # links' hrefs and its images' URLs and `srcset`, none of which change the
 # document's own digest.
 #
-# Two parts:
-#
-# 1. A stored counter (`PublicSite::Version`, one row), moved by
-#    `bump_version!` when -- and only when -- published output can have
-#    changed. An autosave of a draft moves nothing, so the public cache
-#    survives editing.
-# 2. The newest `published_at` that has already passed, of kept pages and of
-#    kept posts. A scheduled page or post goes live at a moment no row is
-#    written at, so no bump can mark it; but a publication time that passes
-#    between two requests is by then the newest one that has passed, and the
-#    second request reads a different value. Two indexed lookups.
+# One stored counter (`PublicSite::Version`, one row), moved by
+# `bump_version!` when -- and only when -- published output can have
+# changed. An autosave of a draft moves nothing, so the public cache
+# survives editing. The clock moves it too: a scheduled page, post or change
+# comes into force at a moment no row is written at, so that moment is kept
+# on the counter's row (`next_change_at`). Its writers lower it when they
+# schedule (`Publishable`, `Publishing::Version`, `Trash::Restore`), the first
+# reader at or after it moves the counter once and stores the moment after
+# it (`PublicSite::Version.current`), and `PublicSite::SyncWentLiveJob`
+# notes it again from the rows every few minutes, which catches a schedule
+# written around the services. A request reads one row.
 #
 # WHO BUMPS. The rule is conservative: a change that could be seen bumps,
 # and so does one where telling is not cheap. A bump too many costs cache; a

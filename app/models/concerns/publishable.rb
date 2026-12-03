@@ -109,14 +109,16 @@ module Publishable
     @immediate_change ||= new_record? || (changed - Publishing.content_columns(self) - BOOKKEEPING).any?
   end
 
-  # A `published_at` set to a moment still ahead lowers the version row's
+  # A `published_at` set to a moment still ahead, or a record carrying one
+  # coming back from the trash (its moment may have passed unnoticed while it
+  # was out: a reader recomputes without trashed records), lowers the version row's
   # `next_change_at` to it, once the transaction commits (a rollback notes
   # nothing). Read here, while the change is pending, for the reason
   # `note_live_before_change` is: by `after_commit` closure_tree has reloaded
   # a `Page`. A schedule later taken back or moved later leaves its early
   # moment noted, which costs one extra bump at it and never a missed one.
   def note_schedule
-    return unless will_save_change_to_published_at? && published_at.present? && published_at > Time.current
+    return unless (will_save_change_to_published_at? || will_save_change_to_trashed_at?) && published_at.present? && published_at > Time.current
 
     at = published_at
     ActiveRecord.after_all_transactions_commit { PublicSite::Version.note_change_at!(at) }

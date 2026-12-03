@@ -160,6 +160,10 @@ module Trash
       # Written around the callbacks: a live member coming back moves the
       # public content version here (the root's save bumps for the root).
       PublicSite.bump_version! if ids.any? && Page.where(id: ids).published.exists?
+      # `update_all` runs no callback: a member scheduled for later is noted
+      # here, as a restored record is by `Publishable#note_schedule`.
+      later = Page.where(id: ids).where(Page.arel_table[:published_at].gt(Time.current)).minimum(:published_at)
+      ActiveRecord.after_all_transactions_commit { PublicSite::Version.note_change_at!(later) } if later
       ids
     end
 

@@ -36,9 +36,10 @@ module PublicSite
 
     def perform
       Current.set(actor: nil, channel: :system) do
-        Paths.refresh
+        # First: a refresh that fails must not skip the safety net.
         next_change = PublicSite::Version.next_change_after(Time.current)
         PublicSite::Version.note_change_at!(next_change) if next_change
+        Paths.refresh
       rescue StandardError => e
         Rails.logger.error("[public_paths] couldn't settle what went live: #{e.class}: #{e.message}")
       end

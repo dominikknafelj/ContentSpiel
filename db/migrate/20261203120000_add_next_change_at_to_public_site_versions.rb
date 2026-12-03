@@ -6,15 +6,16 @@ class AddNextChangeAtToPublicSiteVersions < ActiveRecord::Migration[8.1]
   def up
     add_column :public_site_versions, :next_change_at, :datetime
 
+    now = Time.current
     # sql: one-off fill from the three tables; the model's own lookup cannot be used in a migration
-    execute <<~SQL.squish
+    execute ActiveRecord::Base.sanitize_sql_array([ <<~SQL.squish, now, now, now ])
       UPDATE public_site_versions SET next_change_at = (
         SELECT MIN(at) FROM (
-          SELECT MIN(published_at) AS at FROM pages WHERE trashed_at IS NULL AND published_at > now()
+          SELECT MIN(published_at) AS at FROM pages WHERE trashed_at IS NULL AND published_at > ?
           UNION ALL
-          SELECT MIN(published_at) FROM posts WHERE trashed_at IS NULL AND published_at > now()
+          SELECT MIN(published_at) FROM posts WHERE trashed_at IS NULL AND published_at > ?
           UNION ALL
-          SELECT MIN(live_at) FROM published_versions WHERE live_at > now()
+          SELECT MIN(live_at) FROM published_versions WHERE live_at > ?
         ) AS candidates
       )
     SQL

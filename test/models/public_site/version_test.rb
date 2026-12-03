@@ -97,6 +97,37 @@ class PublicSite::VersionTest < ActiveSupport::TestCase
     end
   end
 
+  # A record trashed while scheduled, whose moment a due reader dropped from
+  # `next_change_at` meanwhile, is noted again when it comes back.
+  test "a restored scheduled post moves the version at its instant" do
+    soon = create_post(title: "Soon", published: false)
+    far = create_post(title: "Far", published: false)
+    ok(Posts::Save.call(soon, attributes: { published_at: 1.hour.from_now }))
+    ok(Posts::Save.call(far, attributes: { published_at: 2.hours.from_now }))
+    ok(Trash::Move.call(far.reload))
+    travel_to(61.minutes.from_now) do
+      PublicSite::Version.current
+      ok(Trash::Restore.call(far.reload))
+    end
+    travel_to(119.minutes.from_now) { @before = PublicSite::Version.current }
+    travel_to(121.minutes.from_now) { assert_equal @before + 1, PublicSite::Version.current }
+  end
+
+  test "a restored scheduled page branch moves the version at its instant" do
+    soon = create_post(title: "Soon", published: false)
+    ok(Posts::Save.call(soon, attributes: { published_at: 1.hour.from_now }))
+    branch = create_page(title: "Branch", published: false)
+    child = create_page(title: "Child", parent: branch, published: false)
+    ok(Pages::Save.call(child, attributes: { published_at: 2.hours.from_now }))
+    ok(Trash::Move.call(branch.reload))
+    travel_to(61.minutes.from_now) do
+      PublicSite::Version.current
+      ok(Trash::Restore.call(branch.reload))
+    end
+    travel_to(119.minutes.from_now) { @before = PublicSite::Version.current }
+    travel_to(121.minutes.from_now) { assert_equal @before + 1, PublicSite::Version.current }
+  end
+
   # --- Drafts: nothing moves ---------------------------------------------------
 
   test "creating and editing a draft post stays" do
