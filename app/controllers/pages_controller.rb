@@ -85,7 +85,8 @@ class PagesController < PublicController
       # The ETag is everything the response is built from that Rails' own
       # template digest (of `pages/show` alone) doesn't cover:
       # - the resolved record and the site's content version (`PublicSite`,
-      #   three queries, already read by `read_content_version_first`);
+      #   one statement while nothing scheduled is due, already read by
+      #   `read_content_version_first`);
       # - the settings row, which every page prints (title, tagline, footer)
       #   and whose `stylesheet_mode` decides whether the stylesheet is drawn
       #   in or linked (Settings → Page speed): its `updated_at` is in the
@@ -120,15 +121,35 @@ class PagesController < PublicController
       # What the ETag says of the record is its copy's id (`etag_key_of`): the
       # copy never changes once taken, so the id names its content, and a
       # change that comes into force by the clock is a different id AND a
-      # different content version (the newest `live_at` in force). The images
+      # different content version (`PublicSite::Version.current`). The images
       # and their variants are loaded only past `stale?`, for a response that
       # is actually rendered.
+      #
+      # The same parts, with the language, path and format, key the page's
+      # stored HTML (`PublicSite::PageCache`): past `stale?` a page whose
+      # parts have not moved is one read of the store and draws no block.
+      # Only while `perform_caching` is on (production, and development after
+      # `bin/rails dev:cache`): the key holds no template digest, so in
+      # development an edited template would be served from the store.
       cache_for_visitors
       keys = light ? [ etag_key_of(result.record) ] : [ @page, @post ].map { |record| etag_key_of(record) } # public: rows (the ETag names the copy's id, not content)
-      if stale?(etag: [ *keys, PublicSite.current_content_version, Current.site, RichText.code_revision, Theme.current.fingerprint, Theme::Stylesheet.current&.digest, Time.current.year, Forms::Encryption.available?, *origin_etag_key, *stale_stylesheet_etag_key ], public: true)
-        assign_record(result.record) if light # public: rows (assign_record reads the copy through as_published)
-        preload_page_images(@page)
-        render :show
+      etag_parts = public_etag_parts(keys)
+      if stale?(etag: etag_parts, public: true)
+        page_key = PublicSite::PageCache.key(etag_parts, path: "#{effective_locale}#{requested_path}", format: request.format.to_s) if perform_caching
+        stored = page_key && PublicSite::PageCache.read(page_key)
+        if stored
+          page_cache_attribute("hit")
+          render html: stored.html_safe, layout: false # stored: the whole page, layout included, drawn by an earlier miss
+        else
+          page_cache_attribute("miss") if page_key
+          assign_record(result.record) if light # public: rows (assign_record reads the copy through as_published)
+          preload_page_images(@page)
+          render :show
+          # A page whose Code block ran out of time is drawn plain, and a page
+          # drawn with a per-request CSP nonce holds that nonce: neither is
+          # stored (`PublicSite::PageCache`, "What is never stored").
+          PublicSite::PageCache.write(page_key, response.body) if page_key && !CodeHighlight.late? && !request.content_security_policy_nonce_generator
+        end
       end
     when :redirect
       redirect_to result.location, status: result.http_status
@@ -138,6 +159,16 @@ class PagesController < PublicController
   end
 
   private
+
+  # What the ETag is made of, and the stored page's key with it: the part
+  # list above, in one place so the two never differ.
+  def public_etag_parts(keys)
+    [ *keys, PublicSite.current_content_version, Current.site, RichText.code_revision, Theme.current.fingerprint, Theme::Stylesheet.current&.digest, Time.current.year, Forms::Encryption.available?, *origin_etag_key, *stale_stylesheet_etag_key ]
+  end
+
+  def page_cache_attribute(outcome)
+    OpenTelemetry::Trace.current_span.set_attribute("content_spiel.page_cache", outcome)
+  end
 
   # Only the `:found` answer of `show` calls this: a search, a 404 and a
   # redirect never do, and keep the header Rails or

@@ -39,7 +39,10 @@ class PublicRenderCacheTest < ActionDispatch::IntegrationTest
     events
   end
 
+  # Each view draws the page: the stored page (`PublicSite::PageCache`) is
+  # taken out first, so the blocks' own cache is what is under test.
   def get_page
+    Rails.cache.delete_matched("page/*")
     get path
     assert_response :success
   end

@@ -149,7 +149,7 @@ Everything here is Must. Three sub-projects; none is scheduled against the list 
 **The performance block, after backups (#175)** (owner, 2026-11-18, after asking whether the CMS is mature in performance). A visitor's page is fast on a small site behind a CDN (the guide: phone LCP 0.82–0.97 s, CLS 0.00, `docs/reference/hosting.md`, and contentspiel-docs' "How ContentSpiel compares"), but nothing has been measured under load, with a large site or without a CDN in front. In this order, each measured before and after:
 
 1. **A load test and a large data set.** A seed with thousands of pages, posts and library images (item 5 of "Next, in order" names the data set), then a load test of the production image on a short-lived Hetzner server of the guide's size (owner, 2026-11-18; made and removed for the test, never the guide's own server), so like the smallest real host (2 shared cores, 4 GB, Postgres on the same machine, Solid Cache, Queue and Cable in it): public pages with and without a CDN in front, the search, and several editors autosaving at once. It decides the order of the next three, and whether Solid Cache's reads are a bottleneck at all (Redis is not added without that measurement: it would be one more service every site runs and backs up).
-2. **Step 1 below (the whole-page cache) and the content version in one statement** (#121).
+2. **Step 1 below (the whole-page cache) and the content version in one statement** (#121), shipped.
 3. **Purge on publish** (C4 below), so the edge may keep a page for hours instead of `PUBLIC_SHARED_CACHE_SECONDS`' minute.
 4. **CS Studio:** controllers loaded when used and the public import map (#124), the post lists (#122), and the page editor profiled (its slowest screen, about 270 ms median).
 
@@ -157,7 +157,7 @@ In this order; each step needs the one before. The two steps they build on shipp
 
 | Step | Ref |
 |---|---|
-| 1. A whole-page cache inside Rails keyed on the version row, path and language, so every publishing change takes effect at once. Revisit here whether URL and version maintenance move from the models' callbacks into the services | C1, M2 |
+| 1. A whole-page cache inside Rails keyed on the version row, path and language, so every publishing change takes effect at once (shipped, #121: `PublicSite::PageCache`, with the content version in one statement). Revisit here whether URL and version maintenance move from the models' callbacks into the services | C1, M2 |
 | 2. A "Clear cache" button: site-wide under System (its own permission, audited) and "Clear this page's cache" in the editor's ⋯ menu, for what the services can't see (a console change, a restored backup, a stuck CDN) | C6 |
 
 Library images are served in Active Storage proxy mode with long-lived headers (C2, shipped with image delivery, "Shipped"). Then, Should: caching as a per-instance setting under Settings (the shared lifetime sent to proxies and CDNs, default 0; a CDN provider with encrypted credentials from a registry like `AI::Providers`, purged from a job after each version bump) (C7); a cache lifetime per page for static pages, as presets in the page settings (C8); 404s cached briefly, and purge on publish once a CDN exists (C3, C4). Could: fragment and admin-side caching, deliberately deferred until measuring shows a need (C5).
@@ -448,7 +448,7 @@ From the staff review unless noted. What must happen before a deploy is in "Befo
 | Item | Priority | Ref |
 |---|---|---|
 | Public read path: no `posts` scan on a 404, batched URL and internal-link lookups, a cap on unlimited listings | Should | S11, S14, S15 |
-| Public page caching, for a site with or without a CDN, in four steps: first, the public ETag reaches visitors (the live guide behind Cloudflare and Thruster sends none: find out where it is dropped); second, a shared-cache header policy for published pages (a short `s-maxage` with `stale-while-revalidate`, honoured by Thruster or a CDN, as a setting); third, a whole-page cache inside Rails keyed by the ETag key `PagesController` already computes; fourth, an optional CDN purge on publish behind a hook (Cloudflare first). Open checks: the Form block's hidden values on a cached page, scheduled publications that fall within the lifetime, and the headers of the sitemap, `robots.txt` and the preview | Should | Owner, 2026-11-17 |
+| Public page caching, for a site with or without a CDN, in four steps: first, the public ETag reaches visitors (the live guide behind Cloudflare and Thruster sends none: find out where it is dropped); second, a shared-cache header policy for published pages (a short `s-maxage` with `stale-while-revalidate`, honoured by Thruster or a CDN, as a setting); third, a whole-page cache inside Rails keyed by the ETag key `PagesController` already computes (shipped, #121); fourth, an optional CDN purge on publish behind a hook (Cloudflare first). Open check: the headers of the sitemap, `robots.txt` and the preview | Should | Owner, 2026-11-17 |
 | The page editor's GET (`/cs-studio/pages/:id`) is the slowest route in production (P50 about 270 ms, P95 about 760 ms on the guide): profile it | Should | Owner, 2026-11-17 |
 | Admin frame requests render a minimal layout; the tree loads only visible, kept pages | Should | S10 |
 | MCP `list_posts` paginated, without rendering bodies | Should | S12 |

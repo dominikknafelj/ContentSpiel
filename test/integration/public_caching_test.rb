@@ -200,9 +200,9 @@ class PublicCachingTest < ActionDispatch::IntegrationTest
     assert_operator response.body.index("Second"), :<, response.body.index("First")
   end
 
-  # Three queries for the version, once, however many rich-text bodies the
+  # One query for the version, once, however many rich-text bodies the
   # page renders (each reads it for its cache key).
-  test "a rendered page reads the content version in three queries" do
+  test "a rendered page reads the content version in one query" do
     3.times do |index|
       assert ContentBlocks::Save.call(ContentBlock.new(owner: @root), attributes: { block_type: "rich_text" }, translations: { "en" => { body: rich_doc("Body #{index}") } }).ok?
     end
@@ -211,7 +211,7 @@ class PublicCachingTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal 1, statements.grep(/FROM "public_site_versions"/).size, statements.join("\n")
-    assert_equal 2, statements.grep(/MAX\("(pages|posts)"."published_at"\)/).size, statements.join("\n")
+    assert_empty statements.grep(/MAX\("(pages|posts)"."published_at"\)/), statements.join("\n")
   end
 
   # S8: a conditional GET that still matches loads neither the blocks nor

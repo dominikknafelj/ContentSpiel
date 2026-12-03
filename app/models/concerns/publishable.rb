@@ -29,6 +29,9 @@ module Publishable
     # transaction may hold several saves of one record, of which
     # `after_commit` sees only the last.
     before_save :note_live_before_change
+    # A schedule is no write at its instant: the version row is told the
+    # moment, once, after the commit (`PublicSite::Version.note_change_at!`).
+    before_save :note_schedule
     # The mark that the rows have moved on from what is published
     # (`unpublished_changes_at`, drafts spec §4.4). After the save, so that
     # `saved_changes` says what it wrote; a save marks, and a `touch` (which
@@ -73,8 +76,9 @@ module Publishable
   # time only -- not its ancestors' and not the trash -- so a live page under
   # a draft parent, or a live post in the trash, answers true: more bumps than
   # strictly needed, never fewer. A scheduled record answers false until its
-  # time has passed; that moment is covered by `PublicSite.content_version`'s
-  # own publication-time lookups, not by a write.
+  # time has passed; that moment is noted on the version row
+  # (`next_change_at`, `note_schedule`) and the first reader past it moves the
+  # counter (`PublicSite::Version.current`), not a write.
   #
   # True also after a `touch`, which runs neither `before_save` nor any dirty
   # tracking: a touched record's publication is unchanged, so `live?` is the
@@ -104,6 +108,21 @@ module Publishable
     # the trash, a post's type; a new record. Or-ed across the saves of one
     # transaction, like the line above.
     @immediate_change ||= new_record? || (changed - Publishing.content_columns(self) - BOOKKEEPING).any?
+  end
+
+  # A `published_at` set to a moment still ahead, or a record carrying one
+  # coming back from the trash (its moment may have passed unnoticed while it
+  # was out: a reader recomputes without trashed records), lowers the version row's
+  # `next_change_at` to it, once the transaction commits (a rollback notes
+  # nothing). Read here, while the change is pending, for the reason
+  # `note_live_before_change` is: by `after_commit` closure_tree has reloaded
+  # a `Page`. A schedule later taken back or moved later leaves its early
+  # moment noted, which costs one extra bump at it and never a missed one.
+  def note_schedule
+    return unless (will_save_change_to_published_at? || will_save_change_to_trashed_at?) && published_at.present? && published_at > Time.current
+
+    at = published_at
+    ActiveRecord.after_all_transactions_commit { PublicSite::Version.note_change_at!(at) }
   end
 
   # A column a copy holds has changed on a record, or a touch says a write
@@ -141,9 +160,10 @@ module Publishable
   # The version moves for a committed change the public can see. With a copy
   # (`Publishing`), that is only what is immediate: the copy's content does
   # not change when the rows do, and taking the next copy bumps
-  # (publishing the changes), or, for a change with a time of its own,
-  # the part of `PublicSite.content_version` that follows the copies by the
-  # clock. Without a copy in force the rows are what the site shows, and every write
+  # (publishing the changes), or, for a change with a time of its own, the
+  # first reader past the moment `take!` noted on the version row
+  # (`next_change_at`, `PublicSite::Version.current`). Without a copy in force
+  # the rows are what the site shows, and every write
   # moves it, as it always did. A `touch` (a block's write) notes nothing, so
   # it moves the version only without a copy.
   def bump_public_version_when_live

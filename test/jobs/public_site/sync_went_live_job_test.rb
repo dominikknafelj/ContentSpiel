@@ -23,6 +23,14 @@ class PublicSite::SyncWentLiveJobTest < ActiveJob::TestCase
     assert_equal "/fresh/hello", @post.full_path("en")
   end
 
+  test "the sweep finds a schedule written around the services" do
+    post = create_post(title: "Console", published: false)
+    at = 30.minutes.from_now.change(usec: 0) # earlier than the setup's scheduled page
+    post.update_columns(published_at: at) # version: none (the test's write around the services)
+    PublicSite::SyncWentLiveJob.perform_now
+    assert_equal at, PublicSite::Version.find(PublicSite::Version::ROW_ID).next_change_at
+  end
+
   test "a failure is logged, not raised, so the next run still happens" do
     travel 2.hours
     log = StringIO.new
