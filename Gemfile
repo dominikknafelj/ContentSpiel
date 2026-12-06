@@ -43,7 +43,7 @@ gem "openssl", "~> 4.0"
 
 # The registrable domain of the site's host (`PublicSuffix.domain`), a passkey's relying party id. Named here, not only
 # reached through addressable, because the passkey relying party calls it directly.
-gem "public_suffix", "~> 7.0"
+gem "public_suffix", "~> 7.1"
 
 # Use Active Model has_secure_password [https://guides.rubyonrails.org/active_model_basics.html#securepassword]
 gem "bcrypt", "~> 3.1.7"
