@@ -31,7 +31,7 @@ class ContentSpiel::SuggestGateTest < ActiveSupport::TestCase
   setup { @app = App.new }
 
   def call(method: "POST", path: Gate::PATH, body: "", length: :auto, input: nil, **env)
-    input ||= StringIO.new(body)
+    input ||= StringIO.new(+body)
     rack = Rack::MockRequest.env_for(path, method: method, input: input).merge(env)
     rack["CONTENT_LENGTH"] = length == :auto ? body.bytesize.to_s : length
     rack.delete("CONTENT_LENGTH") if rack["CONTENT_LENGTH"].nil?

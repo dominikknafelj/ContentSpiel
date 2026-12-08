@@ -276,7 +276,7 @@ class SearchSuggestionsSystemTest < ApplicationSystemTestCase
   # How many requests to a URL matching `pattern` the browser sent while the
   # block ran.
   def count_requests_to(pattern)
-    network.clear(:traffic)
+    network.clear_traffic
     yield
     network.traffic.count { |exchange| exchange.request&.url.to_s.match?(pattern) }
   end

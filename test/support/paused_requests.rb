@@ -3,11 +3,14 @@
 # handed to the block, and stays paused until the test continues or answers
 # it, from the block or later, from another thread.
 #
-# Built on the raw `Fetch.requestPaused` event and not on Ferrum's
-# `on(:request)`: Ferrum (0.21) continues a request that no `:request`
-# handler continued, answered or aborted as soon as its handlers have run,
-# so a request kept there to be answered later is never held, and a test of
-# a slow or stale answer goes on passing while it tests nothing.
+# Built on the raw `Fetch.requestPaused` event and Chrome's own
+# `Fetch.enable`, never on Ferrum's interception: Ferrum continues a request
+# that no `:request` handler continued, answered or aborted as soon as its
+# handlers have run, and from 1.0 `network.intercept` turns that handling on
+# by itself, so a request kept to be answered later is continued under the
+# test (Chrome then refuses the test's own continue, "Invalid state for
+# continueInterceptedRequest"), and a test of a slow or stale answer goes on
+# passing while it tests nothing.
 #
 # Requests that match the pattern but that the block leaves alone stay paused:
 # a block that wants only some of them continues the others itself.
@@ -42,7 +45,7 @@ module PausedRequests
       handle.call(Request.new(browser:, id: params["requestId"], url: params.dig("request", "url"),
         post_data: params.dig("request", "postData"), network_id: params["networkId"]))
     end
-    browser.network.intercept(pattern:)
+    browser.command("Fetch.enable", patterns: [ { urlPattern: pattern } ])
   end
 
   def stop_pausing_requests
