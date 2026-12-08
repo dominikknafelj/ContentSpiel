@@ -30,7 +30,7 @@ class StrippedScriptsSystemTest < ApplicationSystemTestCase
 
   def fresh_assets
     Rails.application.assets.load_path.send(:clear_cache)
-    page.driver.browser.network.clear(:cache)
+    page.driver.browser.network.clear_cache
   end
 
   # How many lines of the module the page's import map names start with
