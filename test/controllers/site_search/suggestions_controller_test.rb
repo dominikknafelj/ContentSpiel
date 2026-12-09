@@ -20,7 +20,7 @@ class SiteSearch::SuggestionsControllerTest < ActionDispatch::IntegrationTest
   # header given as nil is not sent.
   def suggest(body = nil, headers: {}, raw: nil, **fields)
     body ||= fields.presence || { suggest: "alba", language: "en" }
-    post "/search/suggestions", params: raw || body.to_json,
+    post "/search/suggestions", params: raw ? +raw : body.to_json,
       headers: { "Content-Type" => "application/json", "Sec-Fetch-Site" => "same-origin" }.merge(headers).compact
   end
 
@@ -306,7 +306,7 @@ class SiteSearch::SuggestionsControllerTest < ActionDispatch::IntegrationTest
     [ "/search/suggestions/", "//search//suggestions" ].each do |path|
       post path, params: "{\"suggest\":\"#{"a" * 2_000}\"}", headers: { "Content-Type" => "application/json", "Sec-Fetch-Site" => "same-origin" }
       assert_response :content_too_large, path
-      post path, params: "{nope", headers: { "Content-Type" => "application/json", "Sec-Fetch-Site" => "same-origin" }
+      post path, params: +"{nope", headers: { "Content-Type" => "application/json", "Sec-Fetch-Site" => "same-origin" }
       assert_response :bad_request, path
     end
   end

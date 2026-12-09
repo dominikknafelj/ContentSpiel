@@ -472,7 +472,7 @@ class PublicCachingTest < ActionDispatch::IntegrationTest
     assert_equal "noindex", response.headers["X-Robots-Tag"]
     assert_includes [ nil, "" ], response.headers["Vary"]
 
-    post "/search/suggestions", params: "{", headers: { "Content-Type" => "application/json" }
+    post "/search/suggestions", params: +"{", headers: { "Content-Type" => "application/json" }
     assert_response :bad_request
     assert_equal "private, no-store", response.headers["Cache-Control"], "a refusal too"
     assert_nil response.headers["ETag"]

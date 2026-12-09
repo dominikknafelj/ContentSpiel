@@ -5,6 +5,7 @@
 ### Changed
 
 - A public page is drawn once per change and served from the cache store after that (Solid Cache, no new service), with or without a CDN; a publish shows on the next request as before. Development stores no page unless `bin/rails dev:cache` turned caching on. The content version is one statement instead of four.
+- Gems: rack 3.2.9 (GHSA-r243-pfwh-7rpx, GHSA-58mf-c3jj-277p, GHSA-f7cc-57h7-qrcg, GHSA-frgv-948x-h96g, GHSA-mhj6-xc86-54m8: its multipart parser, which every form post and upload goes through), websocket-driver 0.9.2, puma 8.1.4, webauthn 3.5.2, public_suffix 7.1.0, json 3.2.0, anthropic 2.18, opentelemetry-exporter-otlp 0.37.1, image_processing 2.3.1; in development and test cuprite 1.0 (with ferrum 1.0) and addressable 2.10.
 
 ### Migrations
 
