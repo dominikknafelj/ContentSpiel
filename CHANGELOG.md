@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.2 (2026-12-09)
+
 ### Changed
 
 - A public page is drawn once per change and served from the cache store after that (Solid Cache, no new service), with or without a CDN; a publish shows on the next request as before. Development stores no page unless `bin/rails dev:cache` turned caching on. The content version is one statement instead of four.
