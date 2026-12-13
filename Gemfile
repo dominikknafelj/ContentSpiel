@@ -134,7 +134,7 @@ gem "sitemap_generator", "~> 7.1"
 # exporter is bundled now, dormant, so sending the spans to a real backend
 # later is an env var (OTEL_EXPORTER_OTLP_ENDPOINT), not a new gem. Without
 # it nothing is exported or printed (OTEL_CONSOLE=1 prints to the terminal).
-gem "opentelemetry-sdk", "~> 1.13"
+gem "opentelemetry-sdk", "~> 1.14"
 
 gem "opentelemetry-instrumentation-all", "~> 0.102"
 
